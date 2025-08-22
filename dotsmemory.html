@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Memory Dots – Sequence Game</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #0f1730;
+      --text: #e8eefc;
+      --muted: #9bb0d3;
+      --accent: #6aa4ff;
+      --good: #4ade80;
+      --bad: #fb7185;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: radial-gradient(1200px 800px at 70% -10%, #1a2450 0%, var(--bg) 55%);
+      min-height: 100svh; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--text); display: grid; place-items: center; padding: 24px;
+    }
+    .wrap { width: min(980px, 92vw); }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 22px; box-shadow: var(--shadow); padding: 22px; backdrop-filter: blur(6px);
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+    }
+    h1 { font-size: 20px; margin: 0; letter-spacing: .3px; }
+    .sub { color: var(--muted); font-size: 13px; }
+    .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    button, .toggle {
+      border: 0; background: var(--panel); color: var(--text); padding: 10px 14px; border-radius: 14px; cursor: pointer; box-shadow: var(--shadow);
+      transition: transform .06s ease, background .2s ease, opacity .2s ease; font-weight: 600; letter-spacing: .2px;
+    }
+    button:hover { transform: translateY(-1px); }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .toggle { display: inline-flex; align-items: center; gap: 8px; user-select: none; }
+    .toggle input { appearance: none; width: 36px; height: 22px; background: #2a355d; border-radius: 999px; position: relative; outline: none; transition: background .2s ease; }
+    .toggle input::after { content: ""; width: 16px; height: 16px; background: #fff; border-radius: 50%; position: absolute; top: 3px; left: 3px; transition: transform .2s ease; }
+    .toggle input:checked { background: #2b864b; }
+    .toggle input:checked::after { transform: translateX(14px); }
+
+    .hud { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+    .pill { background: #0c1430; border: 1px solid rgba(255,255,255,.08); padding: 8px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); }
+    .pill b { color: var(--text); }
+
+    .grid {
+      --size: min(540px, 86vw);
+      width: var(--size); aspect-ratio: 1/1; margin: 18px auto 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+    }
+    .dot {
+      background: #1a2250; border: 1px solid rgba(255,255,255,.1); border-radius: 32px; position: relative; overflow: hidden; isolation: isolate; cursor: pointer;
+      box-shadow: inset 0 0 0 2px rgba(255,255,255,.03), var(--shadow);
+      transition: transform .05s ease, filter .2s ease, box-shadow .2s ease;
+    }
+    .dot:active { transform: scale(.98); }
+    .dot::before { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 120% at 30% 10%, rgba(255,255,255,.08), rgba(255,255,255,0)); z-index: 1; }
+
+    /* Base hues for 9 dots */
+    .dot[data-i="0"]{ --h: 205; }
+    .dot[data-i="1"]{ --h: 280; }
+    .dot[data-i="2"]{ --h: 20;  }
+    .dot[data-i="3"]{ --h: 140; }
+    .dot[data-i="4"]{ --h: 50;  }
+    .dot[data-i="5"]{ --h: 325; }
+    .dot[data-i="6"]{ --h: 0;   }
+    .dot[data-i="7"]{ --h: 95;  }
+    .dot[data-i="8"]{ --h: 230; }
+
+    .dot { background: hsl(var(--h) 60% 22%); }
+    .dot.glow { filter: brightness(2); box-shadow: 0 0 30px hsl(var(--h) 90% 60% / .9), inset 0 0 0 2px hsl(var(--h) 80% 60% / .6); }
+
+    .status { text-align: center; min-height: 28px; color: var(--muted); }
+    .status.good { color: var(--good); }
+    .status.bad { color: var(--bad); }
+
+    footer { text-align: center; margin-top: 10px; font-size: 12px; color: var(--muted); }
+    a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <header>
+        <div>
+          <h1>Memory Dots</h1>
+          <div class="sub">Watch the glowing dots, then repeat the sequence in order.</div>
+        </div>
+        <div class="controls">
+          <button id="startBtn">Start</button>
+          <button id="repeatBtn" disabled>Repeat Sequence</button>
+          <label class="toggle" title="Strict mode ends the run on a single mistake.">
+            <input type="checkbox" id="strictChk" /> Strict
+          </label>
+        </div>
+      </header>
+
+      <div class="hud">
+        <div class="pill">Level: <b id="level">0</b></div>
+        <div class="pill">Streak: <b id="streak">0</b></div>
+        <div class="pill">Best: <b id="best">0</b></div>
+        <div class="pill">Speed: <b id="speed">1.0x</b></div>
+      </div>
+
+      <div class="grid" id="grid"></div>
+      <div class="status" id="status">Press <b>Start</b> to begin.</div>
+      <footer>
+        Built for you · Works offline · Tip: Use headphones for fewer distractions
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    const grid = document.getElementById('grid');
+    const levelEl = document.getElementById('level');
+    const streakEl = document.getElementById('streak');
+    const bestEl = document.getElementById('best');
+    const speedEl = document.getElementById('speed');
+    const statusEl = document.getElementById('status');
+
+    const startBtn = document.getElementById('startBtn');
+    const repeatBtn = document.getElementById('repeatBtn');
+    const strictChk = document.getElementById('strictChk');
+
+    // Build grid (3x3)
+    const DOT_COUNT = 9;
+    for (let i = 0; i < DOT_COUNT; i++) {
+      const d = document.createElement('button');
+      d.className = 'dot';
+      d.dataset.i = i;
+      d.setAttribute('aria-label', 'Dot ' + (i+1));
+      grid.appendChild(d);
+    }
+
+    let sequence = [];
+    let inputIndex = 0;
+    let accepting = false;
+    let level = 0;
+    let streak = 0;
+    let best = Number(localStorage.getItem('memoryDotsBest') || 0);
+
+    let baseDelay = 700; // ms between cues at 1.0x
+
+    bestEl.textContent = best;
+
+    function randDot() {
+      return Math.floor(Math.random() * DOT_COUNT);
+    }
+
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    function setUIState(running) {
+      startBtn.disabled = running;
+      repeatBtn.disabled = !running || sequence.length === 0 || accepting;
+      grid.style.pointerEvents = accepting ? 'auto' : 'none';
+    }
+
+    async function flash(dotIndex, duration = Math.max(180, baseDelay * 0.55)) {
+      const el = grid.children[dotIndex];
+      el.classList.add('glow');
+      await sleep(duration);
+      el.classList.remove('glow');
+    }
+
+    async function playSequence() {
+      setUIState(true);
+      accepting = false;
+      repeatBtn.disabled = true;
+      const speedMult = getSpeedMultiplier();
+      speedEl.textContent = speedMult.toFixed(1) + 'x';
+      const gap = Math.max(120, baseDelay / speedMult);
+      await sleep(400);
+      for (let i = 0; i < sequence.length; i++) {
+        await flash(sequence[i], Math.max(180, gap * 0.7));
+        await sleep(gap);
+      }
+      inputIndex = 0;
+      accepting = true;
+      setUIState(true);
+      statusEl.textContent = 'Your turn: repeat the sequence.';
+    }
+
+    function getSpeedMultiplier() {
+      // Increase speed as level rises
+      // 1.0x at level 1, up to ~2.2x by level 20
+      return 1 + Math.min(1.2, (level - 1) * 0.065);
+    }
+
+    async function nextLevel() {
+      level++;
+      levelEl.textContent = level;
+      sequence.push(randDot());
+      statusEl.textContent = 'Watch carefully…';
+      await playSequence();
+    }
+
+    async function gameOver() {
+      accepting = false;
+      setUIState(false);
+      statusEl.classList.remove('good');
+      statusEl.classList.add('bad');
+      statusEl.textContent = '❌ Game over. Press Start to try again!';
+      streak = 0; streakEl.textContent = streak;
+      await sleep(800);
+      statusEl.classList.remove('bad');
+    }
+
+    function updateBest() {
+      if (level - 1 > best) {
+        best = level - 1;
+        localStorage.setItem('memoryDotsBest', best);
+        bestEl.textContent = best;
+      }
+    }
+
+    grid.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.dot');
+      if (!btn || !accepting) return;
+      const idx = Number(btn.dataset.i);
+      // tactile feedback
+      btn.classList.add('glow');
+      setTimeout(() => btn.classList.remove('glow'), 150);
+
+      const expected = sequence[inputIndex];
+      if (idx === expected) {
+        inputIndex++;
+        if (inputIndex === sequence.length) {
+          // level complete
+          accepting = false;
+          streak++; streakEl.textContent = streak;
+          statusEl.classList.add('good');
+          statusEl.textContent = '✔ Correct! Get ready for the next level…';
+          updateBest();
+          await sleep(600);
+          statusEl.classList.remove('good');
+          await nextLevel();
+        }
+      } else {
+        // mistake
+        if (strictChk.checked) {
+          await gameOver();
+        } else {
+          accepting = false;
+          statusEl.classList.add('bad');
+          statusEl.textContent = '⚠ Oops! Watch the sequence again.';
+          await sleep(800);
+          statusEl.classList.remove('bad');
+          await playSequence();
+        }
+      }
+    });
+
+    startBtn.addEventListener('click', async () => {
+      // reset
+      sequence = [];
+      level = 0; levelEl.textContent = '0';
+      streak = 0; streakEl.textContent = '0';
+      statusEl.textContent = 'Get ready…';
+      setUIState(true);
+      await sleep(300);
+      await nextLevel();
+    });
+
+    repeatBtn.addEventListener('click', () => {
+      if (!accepting && sequence.length) playSequence();
+    });
+
+    // Keyboard accessibility: numbers 1-9 map to dots
+    window.addEventListener('keydown', (e) => {
+      if (!accepting) return;
+      const key = e.key;
+      if (/^[1-9]$/.test(key)) {
+        const idx = Number(key) - 1;
+        const el = grid.children[idx];
+        if (el) el.click();
+      }
+    });
+
+    // Nice: focus ring on keyboard nav
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') document.body.classList.add('kbd');
+    });
+  </script>
+</body>
+</html>
